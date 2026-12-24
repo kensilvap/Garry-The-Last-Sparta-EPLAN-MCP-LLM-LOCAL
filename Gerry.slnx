@@ -4,6 +4,7 @@
     <Project Path="src/Gerry.Desktop/Gerry.Desktop.csproj" />
     <Project Path="src/Gerry.Eplan/Gerry.Eplan.csproj" />
     <Project Path="src/Gerry.Nucleo/Gerry.Nucleo.csproj" />
+    <Project Path="src/Gerry.Paginas/Gerry.Paginas.csproj" />
     <Project Path="src/Gerry.ServidorMcp/Gerry.ServidorMcp.csproj" />
   </Folder>
   <Folder Name="/testes/">

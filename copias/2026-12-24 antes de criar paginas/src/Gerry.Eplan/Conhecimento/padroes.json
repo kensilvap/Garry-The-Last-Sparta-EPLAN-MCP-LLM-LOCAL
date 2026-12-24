@@ -1,0 +1,15 @@
+{
+  "_ajuda": "Regras que a Gerry usa para achar problemas. Mude aqui sem mexer no programa e abra a Gerry de novo.",
+  "categoriasSemDescricao": [ "Terminal", "Pin", "Plug", "Cable", "Wire", "Shield", "Connection", "Contact", "Placement", "Busbar", "Accessor", "DefText", "DefinitionPoint", "AreaDefinition", "CabMech", "CabVirt", "MountingPlate", "Harness" ],
+  "categoriasSemPeca": [ "Wire", "Connection", "DefText", "DefinitionPoint", "AreaDefinition", "Placement" ],
+  "tiposDePaginaDesenhados": [ 1, 2, 3, 7, 8, 34, 38, 43 ],
+  "minimoParaPadrao": 3,
+  "maioriaParaPadrao": 0.7,
+  "minimoParaResumir": 6,
+  "maximoPorPagina": 10,
+  "toleranciaFolhaMm": 5,
+  "linhaMinimaMm": 0.1,
+  "linhaCurtaMm": 2,
+  "distanciaIsoladaMm": 5,
+  "textosProvisorios": [ "?", "??", "???", "xxx", "teste", "texto", "text" ]
+}

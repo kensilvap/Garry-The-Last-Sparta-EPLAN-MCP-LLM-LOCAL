@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Gerry.Desktop</AssemblyName><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>gerry.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Gerry.Nucleo\Gerry.Nucleo.csproj" />
+    <ProjectReference Include="..\Gerry.ServidorMcp\Gerry.ServidorMcp.csproj" />
+  </ItemGroup>
+</Project>
