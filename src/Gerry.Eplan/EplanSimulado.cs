@@ -69,6 +69,66 @@ public sealed class EplanSimulado(bool disponivel = true) : IEplanGateway
         }
     }
 
+    public async Task<ResultadoCorrecao> CorrigirLoteAsync(IReadOnlyList<Correcao> lote, CancellationToken ct = default)
+    {
+        await ExigirAsync(ct);
+        lock (_trava)
+        {
+            // Trabalha em cópias: se um item falhar, nada muda.
+            List<Dispositivo> d = [.. _p.Dispositivos]; List<CampoTexto> t = [.. Campos()];
+            foreach (var c in lote)
+            {
+                if (c.Operacao == Operacoes.TrocarPeca && d.FindIndex(x => x.Id == c.IdAlvo && x.Peca == c.Antes) is >= 0 and var i) d[i] = d[i] with { Peca = c.Depois! };
+                else if (c.Operacao == Operacoes.TrocarTexto && t.FindIndex(x => x.IdAlvo == c.IdAlvo && x.Propriedade == c.Detalhe && x.Valor == c.Antes) is >= 0 and var j) t[j] = t[j] with { Valor = c.Depois! };
+                else return new(false, "Um dos itens mudou depois da conferência. Nada foi alterado; faça o pedido de novo.");
+            }
+            string Valor(string id, string atual) => t.FirstOrDefault(x => x.IdAlvo == id)?.Valor ?? atual;
+            _doProjeto = t.Where(x => x.Onde == OndeTrocar.PropriedadesProjeto).ToList();
+            _p = _p with
+            {
+                Dispositivos = d.Select(x => x with { Descricao = Valor(x.Id, x.Descricao) }).ToList(),
+                Paginas = _p.Paginas.Select(x => x with { Descricao = Valor(x.Id, x.Descricao) }).ToList(),
+                Objetos = _p.Objetos.Select(x => x with { Texto = Valor(x.Id, x.Texto) }).ToList(),
+            };
+            return new(true, lote.Count == 1 ? "1 troca feita nos dados simulados." : $"{lote.Count} trocas feitas nos dados simulados.");
+        }
+    }
+
+    public async Task<(List<Material>, List<string>)> MateriaisAsync(IReadOnlyList<string> pistas, CancellationToken ct = default)
+    {
+        await ExigirAsync(ct);
+        return (Base.Where(m => pistas.Any(p => BuscaDeMaterial.Normal(m.Codigo + m.Tipo + m.Pedido + m.Descricao).Contains(p))).ToList(), []);
+    }
+
+    public async Task<(List<CampoTexto>, List<string>)> TextosAsync(string procurar, IReadOnlyCollection<OndeTrocar> onde, CancellationToken ct = default)
+    {
+        await ExigirAsync(ct);
+        lock (_trava) return (Campos().Where(c => onde.Contains(c.Onde) && c.Valor.Contains(procurar, StringComparison.OrdinalIgnoreCase)).ToList(), []);
+    }
+
+    private IEnumerable<CampoTexto> Campos() =>
+    [
+        .. _doProjeto,
+        .. _p.Paginas.Select(p => new CampoTexto(p.Id, OndeTrocar.Paginas, p.Nome, "", "11011", "Descrição da página", p.Descricao)),
+        .. _p.Dispositivos.Select(d => new CampoTexto(d.Id, OndeTrocar.Dispositivos, d.Identificacao, d.Pagina, "FUNC_TEXT", "Descrição", d.Descricao)),
+        .. _p.Objetos.Where(o => o.Tipo == "Text").Select(o => new CampoTexto(o.Id, OndeTrocar.TextosDesenho, "Texto", o.Pagina, "", "Texto", o.Texto)),
+    ];
+
+    private List<CampoTexto> _doProjeto = new[]
+    {
+        ("10013", "Número do desenho", "DES-0100-SW-01", false), ("40045", "Documento do cliente", "??_??@0100-SW-01;", false),
+        ("10901:10", "Campo adicional 10", "pt_BR@Painel 0100-SW-01 rev. B;en_US@Panel 0100-SW-01 rev. B;", false), ("40050", "Documento anterior", "??_??@0100-SW-011;", false),
+        ("10000", "Nome do projeto", "0100-SW-01", true),
+    }.Select(x => new CampoTexto("prj", OndeTrocar.PropriedadesProjeto, "", "", x.Item1, x.Item2, x.Item3, x.Item4)).ToList();
+
+    private static readonly List<Material> Base =
+    [
+        new("SIE.5SL6110-6", "1", "Mini disjuntor 1P 10A curva B", "SIE", "5SL6110-6"), new("SIE.5SL6110-7", "1", "Mini disjuntor 1P 10A curva C", "SIE", "5SL6110-7"),
+        new("SIE.5SL6116-7", "1", "Mini disjuntor 1P 16A curva C", "SIE", "5SL6116-7"),
+        new("WEG.MDW-B10", "1", "Mini disjuntor 1P 10A curva B", "WEG", "MDW-B10"), new("WEG.MDW-C10", "1", "Mini disjuntor 1P 10A curva C", "WEG", "MDW-C10"),
+        new("WEG.MDW-C16", "1", "Mini disjuntor 1P 16A curva C", "WEG", "MDW-C16"), new("SCH.LC1D09", "1", "Contator 9A", "SCH", "LC1D09"), new("SCH.LC1D12", "1", "Contator 12A", "SCH", "LC1D12"),
+    ];
+
     private async Task ExigirAsync(CancellationToken ct)
     {
         var e = await ObterEstadoAsync(ct);
@@ -98,6 +158,9 @@ public sealed class EplanSimulado(bool disponivel = true) : IEplanGateway
             Dispositivos =
             [
                 D("d1", q1 + "-Q1", "Chave geral", "SIE.3VA1", q1 + "/8", "Q3", "CircuitBreaker", 100, 200),
+                D("d12", q1 + "-F1", "Comando", "SIE.5SL6110-7", q1 + "/8", "F1", "CircuitBreaker", 160, 200),
+                D("d13", q1 + "-F2", "Iluminação", "SIE.5SL6110-7", q1 + "/8", "F1", "CircuitBreaker", 200, 200),
+                D("d14", q1 + "-F3", "Tomada", "SIE.5SL6116-7", q1 + "/8", "F1", "CircuitBreaker", 240, 200),
                 D("d2", q1 + "-KM1", "Bomba 1", "SCH.LC1D09", q1 + "/10", "K", "Coil", 60, 80),
                 D("d3", q1 + "-KM2", "Bomba 2", "SCH.LC1D09", q1 + "/10", "K", "Coil", 120, 80),
                 D("d4", q1 + "-KM3", "Bomba 3", "SCH.LC1D09", q1 + "/10", "K", "Coil", 180, 80),

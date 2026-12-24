@@ -1,0 +1,14 @@
+[
+  {"p":"troque todos os disjuntors 5sl6 110 pelo mdw 110","f":"trocar_material","a":"de=5sl6 110;para=mdw 110"},
+  {"p":"troque nas propriedades do projeto todas mencoes a 0469-SW-01 para 0469-SW-02","f":"trocar_texto","a":"de=0469-SW-01;para=0469-SW-02;onde=PropriedadesProjeto"},
+  {"p":"substitui os contatores LC1D09 por LC1D12","f":"trocar_material","a":"de=LC1D09;para=LC1D12"},
+  {"p":"gerry, quero trocar o rele 2903370 pelo 2900299 no projeto todo","f":"trocar_material","a":"de=2903370;para=2900299"},
+  {"p":"onde estiver escrito Bomba reserva coloca Bomba 4","f":"trocar_texto","a":"de=Bomba reserva;para=Bomba 4"},
+  {"p":"muda o numero do documento DES-0100 para DES-0200 nas propriedades","f":"trocar_texto","a":"de=DES-0100;para=DES-0200;onde=PropriedadesProjeto"},
+  {"p":"nas descrições das páginas troca bombas por motores","f":"trocar_texto","a":"de=bombas;para=motores;onde=Paginas"},
+  {"p":"pode trocar o borne 3209510 pelo 3209536?","f":"trocar_material","a":"de=3209510;para=3209536"},
+  {"p":"atualize o cliente de Aurora para Horizonte nos dados do projeto","f":"trocar_texto","a":"de=Aurora;para=Horizonte;onde=PropriedadesProjeto"},
+  {"p":"troque o disjuntor","f":"","a":""},
+  {"p":"apaga a página 10","f":"","a":""},
+  {"p":"quais dispositivos estão na página 8?","f":"consultar_dispositivos_pagina","a":"pagina=8"}
+]

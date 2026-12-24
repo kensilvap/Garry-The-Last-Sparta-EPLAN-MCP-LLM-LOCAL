@@ -87,10 +87,13 @@ public static class Operacoes
     public const string DefinirQuadro = "definir_quadro";
     public const string AlturaTexto = "altura_texto";
     public const string AtualizarFormularios = "atualizar_formularios";
+    public const string TrocarPeca = "trocar_peca";
+    public const string TrocarTexto = "trocar_texto";
 }
 
 /// <param name="Depois">Valor sugerido; nulo quando a pessoa precisa informar.</param>
-public sealed record Correcao(string Operacao, string IdAlvo, string Antes, string? Depois, bool PrecisaValor, string Observacao = "");
+/// <param name="Detalhe">Troca de material: novo, variante e antigos, um por linha. Troca de texto: qual propriedade.</param>
+public sealed record Correcao(string Operacao, string IdAlvo, string Antes, string? Depois, bool PrecisaValor, string Observacao = "", string Detalhe = "");
 
 public sealed record Problema(
     string Id, TipoProblema Tipo, Gravidade Gravidade, string Pagina, string Alvo,
@@ -101,12 +104,25 @@ public sealed record Verificacao(string Projeto, List<Problema> Problemas, int T
 /// <summary>Correção pronta, ainda NÃO aplicada. O código só vale uma vez.</summary>
 public sealed record Proposta(string Codigo, string ProblemaId, string Alvo, string Pagina, string Acao, string Antes, string Depois, string Observacao);
 
+/// <summary>Material da base do EPLAN.</summary>
+public sealed record Material(string Codigo, string Variante = "1", string Descricao = "", string Fabricante = "", string Tipo = "", string Pedido = "");
+
+public enum OndeTrocar { PropriedadesProjeto, Paginas, Dispositivos, TextosDesenho }
+
+/// <summary>Um lugar do projeto que contém o texto procurado. Valor vem como o EPLAN guarda, com todos os idiomas.</summary>
+public sealed record CampoTexto(string IdAlvo, OndeTrocar Onde, string Alvo, string Pagina, string Propriedade, string Nome, string Valor, bool Protegido = false);
+
+/// <summary>Troca em massa pronta para a pessoa conferir. Nada foi alterado ainda.</summary>
+/// <param name="CampoDaEscolha">"de" ou "para" quando a pessoa precisa escolher um dos materiais.</param>
+public sealed record Troca(string De, string Para, List<Proposta> Itens, List<string> Avisos, List<Material>? Escolhas = null, string? CampoDaEscolha = null);
+
 public sealed record ResultadoCorrecao(bool Aplicada, string Mensagem, string? ValorLido = null);
 
 public static class StatusResposta
 {
     public const string Ok = "ok";
     public const string PaginaAmbigua = "pagina_ambigua";
+    public const string MaterialAmbiguo = "material_ambiguo";
     public const string NaoEncontrada = "nao_encontrada";
     public const string Indisponivel = "indisponivel";
     public const string Recusada = "recusada";
@@ -124,4 +140,7 @@ public static class Ferramentas
     public const string Verificar = "verificar_projeto";
     public const string PrepararCorrecao = "preparar_correcao";
     public const string AplicarCorrecao = "aplicar_correcao";
+    public const string TrocarMaterial = "trocar_material";
+    public const string TrocarTexto = "trocar_texto";
+    public const string AplicarTroca = "aplicar_troca";
 }

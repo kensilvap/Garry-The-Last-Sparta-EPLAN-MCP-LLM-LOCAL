@@ -100,11 +100,31 @@ public sealed class Diagnostico(Padroes padroes)
         }
     }
 
-    private IEnumerable<Achado> SemDescricao(ProjetoLido p) =>
-        Principais(p).Where(d => d.Colocado && d.Descricao.Trim().Length == 0 && !Contem(padroes.CategoriasSemDescricao, d.Categoria))
-            .Select(d => new Achado(TipoProblema.SemDescricao, Gravidade.Media, d.Pagina, d.Identificacao,
-                $"{d.Identificacao} não tem texto dizendo para que serve.", "Informe a descrição, por exemplo \"Bomba 1 ligada\".",
-                new(Operacoes.DefinirDescricao, d.Id, "", null, true)));
+    private IEnumerable<Achado> SemDescricao(ProjetoLido p)
+    {
+        foreach (var g in Principais(p).Where(d => d.Colocado && !Contem(padroes.CategoriasSemDescricao, d.Categoria)).GroupBy(d => Letras(d.Identificacao)))
+        {
+            var sem = g.Where(d => d.Descricao.Trim().Length == 0).ToList();
+            // Quase nenhum dispositivo desta letra tem descrição: é o jeito do projeto, não um esquecimento em cada um.
+            if (g.Count() >= padroes.MinimoParaResumir && sem.Count >= g.Count() * padroes.MaioriaParaPadrao)
+            {
+                yield return new(TipoProblema.SemDescricao, Gravidade.Baixa, "", $"{sem.Count} dispositivos {g.Key}",
+                    $"{sem.Count} dos {g.Count()} dispositivos {g.Key} não têm descrição ({Nomes(sem.Select(d => d.Identificacao))}). Parece ser o padrão deste projeto.",
+                    "Se a descrição for obrigatória para vocês, preencha no EPLAN.");
+                continue;
+            }
+            foreach (var d in sem)
+                yield return new(TipoProblema.SemDescricao, Gravidade.Media, d.Pagina, d.Identificacao,
+                    $"{d.Identificacao} não tem texto dizendo para que serve.", "Informe a descrição, por exemplo \"Bomba 1 ligada\".",
+                    new(Operacoes.DefinirDescricao, d.Id, "", null, true));
+        }
+    }
+
+    private static string Nomes(IEnumerable<string> nomes)
+    {
+        var l = nomes.Select(n => n[(n.LastIndexOf('-') is >= 0 and var i ? i : 0)..]).Distinct().ToList();
+        return l.Count <= 4 ? string.Join(", ", l) : $"{l[0]}, {l[1]} … {l[^1]}";
+    }
 
     private static IEnumerable<Achado> Avisos(ProjetoLido p) =>
         p.Avisos.Where(a => !a.Resolvido).Select(a => new Achado(TipoProblema.AvisoEplan,
@@ -112,8 +132,19 @@ public sealed class Diagnostico(Padroes padroes)
             a.Pagina, a.Objeto.Length > 0 ? a.Objeto : "Mensagem " + a.Numero, a.Texto,
             "Clique em Explicar para entender o aviso em linguagem simples."));
 
-    private static IEnumerable<Achado> Formularios(ProjetoLido p)
+    private IEnumerable<Achado> Formularios(ProjetoLido p)
     {
+        var relatorios = p.Paginas.Where(x => !Desenhada(x) && x.Formulario.Length > 0 && x.AlteradaEm is not null).ToList();
+        var desenhos = p.Paginas.Where(x => Desenhada(x) && x.AlteradaEm is not null).ToList();
+        if (desenhos.Count > 0)
+        {
+            var ultimo = desenhos.Max(x => x.AlteradaEm!.Value);
+            var velhos = relatorios.Where(x => x.AlteradaEm!.Value.Date < ultimo.Date).ToList();
+            if (velhos.Count > 0)
+                yield return new(TipoProblema.FormularioDesatualizado, Gravidade.Media, velhos.Count == 1 ? velhos[0].Nome : "", "Listas e relatórios",
+                    $"As páginas {string.Join(", ", velhos.Select(x => x.Numero))} foram geradas até {velhos.Max(x => x.AlteradaEm):dd/MM/yyyy}, mas há desenhos alterados em {ultimo:dd/MM/yyyy}. Quantidades e páginas citadas nas listas podem estar erradas.",
+                    "Atualize os relatórios no EPLAN antes de emitir.");
+        }
         var biblioteca = p.ArquivosPadrao.GroupBy(a => (a.Tipo, a.Nome.ToUpperInvariant()))
             .ToDictionary(g => g.Key, g => g.Max(a => a.AlteradoEm));
         foreach (var pg in p.Paginas)
@@ -149,6 +180,7 @@ public sealed class Diagnostico(Padroes padroes)
             var objetos = p.Objetos.Where(o => o.Pagina == pg.Nome).ToList();
             var pontos = p.Dispositivos.Where(d => d.Pagina == pg.Nome && d.X is not null && d.Y is not null).Select(d => (X: d.X!.Value, Y: d.Y!.Value)).ToList();
             var vistos = new HashSet<string>();
+            var achados = new List<Achado>();
             foreach (var o in objetos.Where(o => o.Tipo is "Line" or "Text"))
             {
                 var linha = o.Tipo == "Line";
@@ -159,15 +191,22 @@ public sealed class Diagnostico(Padroes padroes)
                     : linha && comprimento < padroes.LinhaMinimaMm ? ("tem tamanho zero e não aparece no desenho", Gravidade.Baixa)
                     : !linha && o.Texto.Trim().Length == 0 ? ("está vazio", Gravidade.Baixa)
                     : !linha && padroes.TextosProvisorios.Contains(o.Texto.Trim(), StringComparer.OrdinalIgnoreCase) ? ("parece provisório", Gravidade.Media)
-                    : !vistos.Add(chave) ? ("está repetido exatamente em cima de outro igual", Gravidade.Baixa)
-                    : linha && comprimento < padroes.LinhaCurtaMm && Isolada(o, objetos, pontos) ? ("é muito curta e não encosta em nada", Gravidade.Baixa)
+                    : !vistos.Add(chave) ? ("tem outro igual exatamente em cima", Gravidade.Baixa)
+                    : linha && objetos.Count <= 2000 && comprimento < padroes.LinhaCurtaMm && Isolada(o, objetos, pontos) ? ("é muito curta e não encosta em nada", Gravidade.Baixa)
                     : (null, Gravidade.Baixa);
                 if (motivo is null) continue;
                 var alvo = linha ? "Linha" : o.Texto.Trim().Length == 0 ? "Texto vazio" : $"Texto \"{Curto(o.Texto)}\"";
-                yield return new(TipoProblema.LinhaOuTextoPerdido, gravidade, pg.Nome, alvo,
+                achados.Add(new(TipoProblema.LinhaOuTextoPerdido, gravidade, pg.Nome, alvo,
                     FormattableString.Invariant($"{alvo} {motivo} (posição {o.X1:0.#} x {o.Y1:0.#} mm)."), "Remover do desenho.",
-                    new(Operacoes.RemoverObjeto, o.Id, alvo, "removido", false));
+                    new(Operacoes.RemoverObjeto, o.Id, alvo, "removido", false)));
             }
+            // Desenho importado de fabricante tem milhares de linhas mínimas e repetidas. Um aviso por página basta,
+            // e sem oferecer correção: apagar em massa estragaria o desenho.
+            foreach (var g in achados.GroupBy(a => (a.Gravidade, Linha: a.Alvo == "Linha")))
+                if (g.Count() <= padroes.MaximoPorPagina) foreach (var a in g) yield return a;
+                else yield return new(TipoProblema.LinhaOuTextoPerdido, Gravidade.Baixa, pg.Nome, g.Key.Linha ? "Várias linhas" : "Vários textos",
+                    $"{g.Count().ToString("N0", CultureInfo.GetCultureInfo("pt-BR"))} {(g.Key.Linha ? "linhas repetidas, muito curtas ou fora da folha" : "textos repetidos, vazios ou fora da folha")}. Costuma ser desenho importado de fabricante.",
+                    "Não é erro do projeto. Se o EPLAN ficar lento nesta página, troque por um desenho mais simples.");
         }
     }
 
@@ -221,6 +260,24 @@ public sealed class Diagnostico(Padroes padroes)
                         "Página sem descrição, enquanto as outras deste tipo têm.", "Informe a descrição da página.",
                         new(Operacoes.DescricaoPagina, pg.Id, "", null, true));
         }
+
+        // Tipo de página com poucas folhas não tem padrão próprio. Compara com o projeto todo, mas só nomes
+        // parecidos (AURA_A3 e AURA_A3_ALMAS): capa e relatório podem ter um quadro diferente de propósito.
+        if (Maioria(p.Paginas.Select(x => x.Quadro)) is { } geral)
+            foreach (var pg in p.Paginas.Where(x => x.Quadro.Length > 0 && !Igual(x.Quadro, geral)
+                         && (geral.StartsWith(x.Quadro, StringComparison.OrdinalIgnoreCase) || x.Quadro.StartsWith(geral, StringComparison.OrdinalIgnoreCase))
+                         && Maioria(p.Paginas.Where(y => y.TipoNumero == x.TipoNumero).Select(y => y.Quadro)) is null))
+                yield return new(TipoProblema.ForaDoPadrao, Gravidade.Media, pg.Nome, "Quadro da folha",
+                    $"Usa o quadro {pg.Quadro}, mas quase todo o projeto usa {geral}. O logo ou o carimbo pode ser de outro projeto.", $"Trocar para {geral}.",
+                    new(Operacoes.DefinirQuadro, pg.Id, pg.Quadro, geral, false, "Confira se o desenho continua cabendo na folha."));
+
+        // "5069-L330ER" escrito no desenho e "5069-L320ER" no material: uma letra muda o que será comprado.
+        var materiais = p.Dispositivos.SelectMany(d => d.Peca.Split("; ", StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (pagina, codigo) in p.Objetos.Where(o => o.Tipo == "Text").SelectMany(o => Regex.Matches(o.Texto, @"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+").Select(m => (o.Pagina, m.Value))).Distinct())
+            if (codigo.Length >= 8 && codigo.Any(char.IsLetter) && codigo.Any(char.IsDigit) && !materiais.Contains(codigo)
+                && materiais.FirstOrDefault(m => m.Length == codigo.Length && m.Zip(codigo).Count(z => char.ToUpperInvariant(z.First) != char.ToUpperInvariant(z.Second)) == 1) is { } certo)
+                yield return new(TipoProblema.ForaDoPadrao, Gravidade.Alta, pagina, codigo,
+                    $"O desenho cita {codigo}, mas o material cadastrado é {certo}. A diferença é de uma letra ou número.", "Confirme qual é o modelo certo e corrija o outro no EPLAN.");
 
         // Altura quase igual à usual (2,4 em vez de 2,5) costuma ser engano; título grande não é.
         var desenhadas = p.Paginas.Where(Desenhada).Select(x => x.Nome).ToHashSet();

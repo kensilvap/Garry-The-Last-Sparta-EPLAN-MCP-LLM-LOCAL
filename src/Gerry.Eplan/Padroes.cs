@@ -11,6 +11,8 @@ public sealed record Padroes
     public List<int> TiposDePaginaDesenhados { get; init; } = [1, 2, 3, 7, 8, 34, 38, 43];
     public int MinimoParaPadrao { get; init; } = 3;
     public double MaioriaParaPadrao { get; init; } = 0.7;
+    public int MinimoParaResumir { get; init; } = 6;
+    public int MaximoPorPagina { get; init; } = 10;
     public double ToleranciaFolhaMm { get; init; } = 5;
     public double LinhaMinimaMm { get; init; } = 0.1;
     public double LinhaCurtaMm { get; init; } = 2;

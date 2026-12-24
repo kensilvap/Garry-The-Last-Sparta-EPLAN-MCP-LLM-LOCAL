@@ -1,0 +1,14 @@
+[
+  {"p":"Quais dispositivos estão na página 10?","f":"consultar_dispositivos_pagina","a":"pagina=10"},
+  {"p":"o que tem na página 12?","f":"consultar_dispositivos_pagina","a":"pagina=12"},
+  {"p":"e na 8?","f":"consultar_dispositivos_pagina","a":"pagina=8"},
+  {"p":"obrigado!","f":"","a":""},
+  {"p":"acha os problemas da folha 9","f":"verificar_projeto","a":"pagina=9"},
+  {"p":"tem alguma tag duplicada no projeto?","f":"verificar_projeto","a":"tipos=IdentificacaoRepetida"},
+  {"p":"me mostra a lista de páginas","f":"listar_paginas","a":""},
+  {"p":"componentes da folha 11","f":"consultar_dispositivos_pagina","a":"pagina=11"},
+  {"p":"o que é uma referência cruzada?","f":"","a":""},
+  {"p":"e a página 9, o que tem nela?","f":"consultar_dispositivos_pagina","a":"pagina=9"},
+  {"p":"qual projeto está aberto?","f":"projeto_ativo|conectar_eplan","a":""},
+  {"p":"quais itens estão sem material?","f":"verificar_projeto","a":"tipos=SemPeca"}
+]

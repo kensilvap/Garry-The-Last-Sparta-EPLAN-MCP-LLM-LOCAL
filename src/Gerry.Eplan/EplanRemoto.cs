@@ -10,11 +10,11 @@ namespace Gerry.Eplan;
 
 /// <summary>
 /// EPLAN de verdade: Remote Client da própria instalação + script Gerry_EPLAN.cs carregado no EPLAN.
-/// As DLLs são carregadas em tempo de execução, então o Gerry compila e testa sem o EPLAN.
+/// As DLLs são carregadas em tempo de execução, então a Gerry compila e testa sem o EPLAN.
 /// </summary>
 public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
 {
-    private const int ProtocoloEsperado = 1;
+    private const int ProtocoloEsperado = 2;
     private static readonly TimeSpan LimiteConexao = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LimiteLeitura = TimeSpan.FromMinutes(5);
     public static string Pasta => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gerry");
@@ -45,6 +45,8 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
         public List<Dispositivo>? Dispositivos { get; init; }
         public List<ObjetoGrafico>? Objetos { get; init; }
         public List<AvisoEplan>? Avisos { get; init; }
+        public List<Material>? Materiais { get; init; }
+        public List<CampoTexto>? Campos { get; init; }
         public List<string>? Falhas { get; init; }
     }
 
@@ -85,6 +87,30 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
         return new(r.Status == "ok", r.Mensagem, r.ValorLido);
     }
 
+    public async Task<ResultadoCorrecao> CorrigirLoteAsync(IReadOnlyList<Correcao> lote, CancellationToken ct = default)
+    {
+        if (lote.Count == 0 || lote.Any(c => string.IsNullOrWhiteSpace(c.Depois))) return new(false, "Faltou informar o novo valor.");
+        if (_projetoDaLeitura is null) return new(false, "Faça o pedido de novo antes de confirmar.");
+        var pedido = new Dictionary<string, string> { ["operacao"] = "corrigir", ["quantos"] = lote.Count.ToString(), ["caminhoProjeto"] = _projetoDaLeitura };
+        for (var i = 0; i < lote.Count; i++)
+            (pedido["correcao." + i], pedido["id." + i], pedido["antes." + i], pedido["depois." + i], pedido["detalhe." + i]) = (lote[i].Operacao, lote[i].IdAlvo, lote[i].Antes, lote[i].Depois!, lote[i].Detalhe);
+        var r = await PedirAsync(pedido, LimiteLeitura, ct, exigirOk: false);
+        return new(r.Status == "ok", r.Mensagem, r.ValorLido);
+    }
+
+    public async Task<(List<Material>, List<string>)> MateriaisAsync(IReadOnlyList<string> pistas, CancellationToken ct = default)
+    {
+        var r = await PedirAsync(new() { ["operacao"] = "materiais", ["pistas"] = string.Join('\n', pistas) }, LimiteLeitura, ct);
+        return (r.Materiais ?? [], r.Falhas ?? []);
+    }
+
+    public async Task<(List<CampoTexto>, List<string>)> TextosAsync(string procurar, IReadOnlyCollection<OndeTrocar> onde, CancellationToken ct = default)
+    {
+        var r = await PedirAsync(new() { ["operacao"] = "textos", ["procurar"] = procurar, ["onde"] = string.Join(',', onde) }, LimiteLeitura, ct);
+        _projetoDaLeitura = r.CaminhoProjeto;
+        return (r.Campos ?? [], r.Falhas ?? []);
+    }
+
     private static List<ArquivoPadrao> Biblioteca(string? pasta, string tipo, string padrao, List<string> falhas)
     {
         try
@@ -117,9 +143,9 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
                 await File.WriteAllLinesAsync(arquivo, pedido.Select(p => p.Key + "=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(p.Value))), ct);
                 await ChamarAsync("ExecuteAction", limite, [typeof(string)], $"GERRY_CONSULTA /PEDIDO:\"{arquivo}\"");
                 if (!File.Exists(resposta))
-                    throw Falha(Situacoes.ScriptNaoCarregado, "O EPLAN respondeu, mas o script do Gerry não está carregado nele. Carregue o arquivo Gerry_EPLAN.cs no EPLAN.");
+                    throw Falha(Situacoes.ScriptNaoCarregado, "O EPLAN respondeu, mas o script da Gerry não está carregado nele. Carregue o arquivo Gerry_EPLAN.cs no EPLAN.");
                 var r = JsonSerializer.Deserialize<RespostaScript>(await File.ReadAllTextAsync(resposta, ct), JsonGerry.Opcoes)!;
-                if (r.Protocolo != ProtocoloEsperado) throw Falha(Situacoes.ScriptNaoCarregado, "O script carregado no EPLAN é de outra versão do Gerry. Carregue o arquivo Gerry_EPLAN.cs atual.");
+                if (r.Protocolo != ProtocoloEsperado) throw Falha(Situacoes.ScriptNaoCarregado, "O script carregado no EPLAN é de outra versão da Gerry. Carregue o arquivo Gerry_EPLAN.cs atual.");
                 if (pidDesejado is { } pid && r.ProcessoId != pid) throw Falha(Situacoes.InstanciaDiferente, "A resposta veio de outro EPLAN aberto, não daquele em que o botão foi clicado.");
                 if (r.Status == "sem_projeto") throw new EplanIndisponivelException(new(false, Situacoes.SemProjeto, "O EPLAN está aberto, mas nenhum projeto está selecionado.", r.VersaoEplan, r.ProcessoId));
                 if (exigirOk && r.Status != "ok") throw Falha(Situacoes.Erro, "O EPLAN não conseguiu atender: " + r.Mensagem);
@@ -150,8 +176,8 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
             var alvo = pidDesejado is { } pid ? abertos.FirstOrDefault(p => p.Id == pid) : abertos.Length == 1 ? abertos[0] : null;
             if (alvo is null)
                 throw pidDesejado is null
-                    ? Falha(Situacoes.VariasInstancias, "Há mais de um EPLAN aberto. Clique no botão do Gerry dentro do EPLAN que você quer usar.")
-                    : Falha(Situacoes.EplanFechado, "O EPLAN em que o botão foi clicado foi fechado. Clique no botão do Gerry de novo.");
+                    ? Falha(Situacoes.VariasInstancias, "Há mais de um EPLAN aberto. Clique no botão da Gerry dentro do EPLAN que você quer usar.")
+                    : Falha(Situacoes.EplanFechado, "O EPLAN em que o botão foi clicado foi fechado. Clique no botão da Gerry de novo.");
 
             Carregar(CaminhoDe(alvo));
             var portas = await Task.Run(() => PortasDe(alvo.Id), ct);
@@ -174,7 +200,7 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
     }
 
     private static EplanIndisponivelException SemAcessoRemoto() => Falha(Situacoes.AcessoRemotoDesligado,
-        "O EPLAN está aberto, mas não aceita a conexão do Gerry. Ligue a opção de acesso remoto em Arquivo > Configurações > Estação de trabalho > Interfaces > Acesso remoto.");
+        "O EPLAN está aberto, mas não aceita a conexão da Gerry. Ligue a opção de acesso remoto em Arquivo > Configurações > Estação de trabalho > Interfaces > Acesso remoto.");
 
     /// <summary>A lista oficial informa o processo de cada porta. Logo após abrir, ela pode vir vazia; aí vale a tabela do Windows.</summary>
     private static List<int> PortasDe(int pid)
@@ -197,7 +223,7 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
     private static string CaminhoDe(Process p)
     {
         try { return Path.GetDirectoryName(p.MainModule!.FileName)!; }
-        catch (Exception ex) { throw Falha(Situacoes.Erro, "O Windows não deixou o Gerry identificar o EPLAN aberto. Abra os dois com o mesmo tipo de permissão. " + ex.Message); }
+        catch (Exception ex) { throw Falha(Situacoes.Erro, "O Windows não deixou a Gerry identificar o EPLAN aberto. Abra os dois com o mesmo tipo de permissão. " + ex.Message); }
     }
 
     /// <summary>Carrega o Remote Client da pasta informada. Público para o teste que confirma o .NET 10.</summary>
@@ -208,10 +234,10 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
             var bin = File.Exists(Path.Combine(pastaDoExecutavel, "Eplan.EplApi.RemoteClientu.dll")) ? pastaDoExecutavel : BinDaPlataforma(pastaDoExecutavel);
             if (_dll is not null)
                 return string.Equals(_bin, bin, StringComparison.OrdinalIgnoreCase) ? _dll
-                    : throw Falha(Situacoes.VersaoNaoSuportada, "O Gerry já estava usando outra versão do EPLAN. Feche e abra o Gerry para trocar.");
+                    : throw Falha(Situacoes.VersaoNaoSuportada, "A Gerry já estava usando outra versão do EPLAN. Feche e abra a Gerry para trocar.");
             // As versões até 2026 usam o .NET antigo e precisariam de um processo auxiliar.
             if (!File.Exists(Path.Combine(bin, "Grpc.Net.Client.dll")))
-                throw Falha(Situacoes.VersaoNaoSuportada, "Esta versão do EPLAN é anterior à 2027 e ainda não é atendida pelo Gerry.");
+                throw Falha(Situacoes.VersaoNaoSuportada, "Esta versão do EPLAN é anterior à 2027 e ainda não é atendida pela Gerry.");
             // O Remote Client escreve no console, e o console é o canal do MCP.
             Console.SetOut(Console.Error);
             AssemblyLoadContext.Default.Resolving += (ctx, nome) =>
@@ -234,7 +260,7 @@ public sealed class EplanRemoto(int? pidDesejado = null) : IEplanGateway
             : throw Falha(Situacoes.VersaoNaoSuportada, "Não encontrei os arquivos de conexão desta instalação do EPLAN.");
     }
 
-    /// <summary>As chamadas do EPLAN não têm limite de tempo próprio: uma janela aberta lá travaria o Gerry para sempre.</summary>
+    /// <summary>As chamadas do EPLAN não têm limite de tempo próprio: uma janela aberta lá travaria a Gerry para sempre.</summary>
     private async Task<object?> ChamarAsync(string metodo, TimeSpan limite, Type[] tipos, params object[] args)
     {
         var c = _cliente!;

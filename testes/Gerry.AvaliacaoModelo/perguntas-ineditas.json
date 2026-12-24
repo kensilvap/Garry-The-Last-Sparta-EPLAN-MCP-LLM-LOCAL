@@ -1,0 +1,14 @@
+[
+  {"p":"Gerry, o que está desenhado na página 5 do QF2?","f":"consultar_dispositivos_pagina","a":"pagina=5"},
+  {"p":"me passa a relação de componentes da pagina 11 por favor","f":"consultar_dispositivos_pagina","a":"pagina=11"},
+  {"p":"a folha 12 tem quais equipamentos?","f":"consultar_dispositivos_pagina","a":"pagina=12"},
+  {"p":"em que projeto eu estou?","f":"projeto_ativo|conectar_eplan","a":""},
+  {"p":"existem páginas sobre ventilador?","f":"listar_paginas","a":"filtro=ventilador"},
+  {"p":"esqueci de colocar material em algum item?","f":"verificar_projeto","a":"tipos=SemPeca"},
+  {"p":"tem algo com identificação igual na folha 10?","f":"verificar_projeto","a":"pagina=10;tipos=IdentificacaoRepetida"},
+  {"p":"algum texto vazio ou linha solta na página 9?","f":"verificar_projeto","a":"pagina=9;tipos=LinhaOuTextoPerdido"},
+  {"p":"faz uma revisão geral antes de eu emitir","f":"verificar_projeto","a":"tipos=;pagina="},
+  {"p":"os quadros das folhas estão na versão mais nova?","f":"verificar_projeto","a":"tipos=FormularioDesatualizado"},
+  {"p":"arruma os dispositivos sem descrição","f":"verificar_projeto","a":"tipos=SemDescricao"},
+  {"p":"obrigado!","f":"","a":""}
+]
